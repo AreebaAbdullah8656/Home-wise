@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { createClient, getSessionUser } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { monthStartIso, toNumber } from "@/lib/budget-math";
+import {
+  monthKeyFrom,
+  monthStartIso,
+  previousMonthKey,
+  toNumber,
+} from "@/lib/budget-math";
 import { displayInputToStored } from "@/lib/currency/input";
 import { formatAuthError, logAuthFailure } from "@/lib/supabase/errors";
 
@@ -53,22 +58,87 @@ export async function upsertMonthlyBudget(
     };
   }
 
+  const monthKey = monthKeyFrom(yearMonth);
+  const yearMonthDate = `${monthKey}-01`;
+
   try {
     const supabase = await createClient();
-    const { error } = await supabase.from("monthly_budgets").upsert(
-      {
+    const { data: existing, error: existingError } = await supabase
+      .from("monthly_budgets")
+      .select("id, carried_over")
+      .eq("user_id", auth.user.id)
+      .eq("month_key", monthKey)
+      .maybeSingle();
+    if (existingError) {
+      logAuthFailure("upsertMonthlyBudget.existing", existingError);
+      return { error: formatAuthError(existingError) };
+    }
+
+    if (existing) {
+      if (monthKey !== monthKeyFrom(monthStartIso())) {
+        return { error: "Saved months stay as they are and are not overwritten." };
+      }
+      const { error } = await supabase
+        .from("monthly_budgets")
+        .update({
+          total_amount: totalAmount,
+          savings_allocation: savingsAllocation,
+          emergency_allocation: emergencyAllocation,
+          notes: notes || null,
+        })
+        .eq("id", existing.id)
+        .eq("user_id", auth.user.id);
+      if (error) {
+        logAuthFailure("upsertMonthlyBudget", error);
+        return { error: formatAuthError(error) };
+      }
+    } else {
+      const prevKey = previousMonthKey(monthKey);
+      const [{ data: prevBudget, error: prevBudgetError }, { data: prevExpenses, error: prevExpenseError }] =
+        await Promise.all([
+          supabase
+            .from("monthly_budgets")
+            .select("total_amount, carried_over")
+            .eq("user_id", auth.user.id)
+            .eq("month_key", prevKey)
+            .maybeSingle(),
+          supabase
+            .from("expenses")
+            .select("amount")
+            .eq("user_id", auth.user.id)
+            .eq("month_key", prevKey),
+        ]);
+      if (prevBudgetError) {
+        logAuthFailure("upsertMonthlyBudget.prevBudget", prevBudgetError);
+        return { error: formatAuthError(prevBudgetError) };
+      }
+      if (prevExpenseError) {
+        logAuthFailure("upsertMonthlyBudget.prevExpenses", prevExpenseError);
+        return { error: formatAuthError(prevExpenseError) };
+      }
+      const prevExpensesTotal = (prevExpenses ?? []).reduce(
+        (sum, row) => sum + toNumber(row.amount),
+        0
+      );
+      const carriedOver = Math.max(
+        toNumber(prevBudget?.total_amount) +
+          toNumber(prevBudget?.carried_over) -
+          prevExpensesTotal,
+        0
+      );
+      const { error } = await supabase.from("monthly_budgets").insert({
         user_id: auth.user.id,
-        year_month: yearMonth,
+        year_month: yearMonthDate,
         total_amount: totalAmount,
+        carried_over: carriedOver,
         savings_allocation: savingsAllocation,
         emergency_allocation: emergencyAllocation,
         notes: notes || null,
-      },
-      { onConflict: "user_id,year_month" }
-    );
-    if (error) {
-      logAuthFailure("upsertMonthlyBudget", error);
-      return { error: formatAuthError(error) };
+      });
+      if (error) {
+        logAuthFailure("upsertMonthlyBudget", error);
+        return { error: formatAuthError(error) };
+      }
     }
   } catch (error) {
     logAuthFailure("upsertMonthlyBudget", error);
@@ -77,6 +147,7 @@ export async function upsertMonthlyBudget(
 
   revalidatePath("/budget");
   revalidatePath("/dashboard");
+  revalidatePath("/reports");
   return { success: "Monthly budget saved." };
 }
 

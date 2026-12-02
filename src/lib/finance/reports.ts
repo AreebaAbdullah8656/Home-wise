@@ -79,6 +79,18 @@ function breakdownByCategory(rows: ExpenseWithCategory[]): CategorySpend[] {
   return [...map.values()].sort((a, b) => b.amount - a.amount);
 }
 
+/** Selected month (YYYY-MM). Uses the requested month, never today's date when one is set. */
+export function selectedMonthKey(params: {
+  month?: string;
+  from?: string;
+  to?: string;
+}): string {
+  if (params.month && /^\d{4}-\d{2}$/.test(params.month)) return params.month;
+  if (params.from && /^\d{4}-\d{2}/.test(params.from)) return params.from.slice(0, 7);
+  if (params.to && /^\d{4}-\d{2}/.test(params.to)) return params.to.slice(0, 7);
+  return monthStartIso().slice(0, 7);
+}
+
 export function resolveReportRange(params: {
   from?: string;
   to?: string;
@@ -97,15 +109,25 @@ export function resolveReportRange(params: {
 
 export const getReportsData = cache(
   async (
-    params: { from?: string; to?: string } = {}
+    params: { from?: string; to?: string; month?: string } = {}
   ): Promise<ReportsPayload> => {
-    const { from, to } = resolveReportRange(params);
+    const monthKey = selectedMonthKey(params);
+    const yearMonth = `${monthKey}-01`;
+    const { from, to } = resolveReportRange(
+      params.from || params.to
+        ? params
+        : {
+            from: yearMonth,
+            to:
+              monthKey === monthStartIso().slice(0, 7)
+                ? todayIso()
+                : endOfMonthIso(yearMonth),
+          }
+    );
     const weekEnd = to;
     const weekStart = startOfWeekIso(new Date(`${weekEnd}T00:00:00`));
     const previousTo = addDaysIso(weekStart, -1);
     const previousFrom = addDaysIso(previousTo, -6);
-    const yearMonth = `${weekEnd.slice(0, 7)}-01`;
-    const monthEnd = endOfMonthIso(yearMonth);
 
     const [
       rangeExpenses,
@@ -114,16 +136,17 @@ export const getReportsData = cache(
       monthExpenses,
       budget,
     ] = await Promise.all([
-      getExpenses({ from, to, limit: 1000 }),
+      getExpenses({ monthKey, from, to, limit: 1000 }),
       getExpenses({ from: weekStart, to: weekEnd, limit: 1000 }),
       getExpenses({ from: previousFrom, to: previousTo, limit: 1000 }),
-      getExpenses({ from: yearMonth, to: monthEnd, limit: 1000 }),
+      getExpenses({ monthKey, limit: 1000 }),
       getMonthlyBudget(yearMonth),
     ]);
 
     const monthTotal = sumExpenses(monthExpenses);
     const overview = computeBudgetOverview({
       totalBudget: toNumber(budget?.total_amount),
+      carriedOver: toNumber(budget?.carried_over),
       savingsAllocation: toNumber(budget?.savings_allocation),
       emergencyAllocation: toNumber(budget?.emergency_allocation),
       totalExpenses: monthTotal,

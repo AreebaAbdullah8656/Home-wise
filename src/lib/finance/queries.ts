@@ -4,7 +4,7 @@ import { createClient, getSessionUser } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   computeBudgetOverview,
-  endOfMonthIso,
+  monthKeyFrom,
   monthStartIso,
   startOfWeekIso,
   toNumber,
@@ -49,7 +49,7 @@ export const getMonthlyBudget = cache(async (yearMonth = monthStartIso()) => {
     .from("monthly_budgets")
     .select("*")
     .eq("user_id", userId)
-    .eq("year_month", yearMonth)
+    .eq("month_key", monthKeyFrom(yearMonth))
     .maybeSingle();
   if (error) throw error;
   return data;
@@ -60,6 +60,7 @@ export type ExpenseQuery = {
   categoryId?: string;
   from?: string;
   to?: string;
+  monthKey?: string;
   limit?: number;
 };
 
@@ -76,6 +77,7 @@ export const getExpenses = cache(async (query: ExpenseQuery = {}) => {
     .order("created_at", { ascending: false });
 
   if (query.categoryId) q = q.eq("category_id", query.categoryId);
+  if (query.monthKey) q = q.eq("month_key", query.monthKey);
   if (query.from) q = q.gte("expense_date", query.from);
   if (query.to) q = q.lte("expense_date", query.to);
   if (query.search?.trim()) {
@@ -93,14 +95,11 @@ export const getMonthExpenseTotal = cache(
     const userId = await requireUserId();
     if (!userId) return 0;
     const supabase = await createClient();
-    const from = yearMonth;
-    const to = endOfMonthIso(yearMonth);
     const { data, error } = await supabase
       .from("expenses")
       .select("amount")
       .eq("user_id", userId)
-      .gte("expense_date", from)
-      .lte("expense_date", to);
+      .eq("month_key", monthKeyFrom(yearMonth));
     if (error) throw error;
     return (data ?? []).reduce((sum, row) => sum + toNumber(row.amount), 0);
   }
@@ -125,14 +124,11 @@ export const getCategorySpendMap = cache(
     const userId = await requireUserId();
     if (!userId) return new Map<string, number>();
     const supabase = await createClient();
-    const from = yearMonth;
-    const to = endOfMonthIso(yearMonth);
     const { data, error } = await supabase
       .from("expenses")
       .select("category_id, amount")
       .eq("user_id", userId)
-      .gte("expense_date", from)
-      .lte("expense_date", to);
+      .eq("month_key", monthKeyFrom(yearMonth));
     if (error) throw error;
     const map = new Map<string, number>();
     for (const row of data ?? []) {
@@ -160,6 +156,7 @@ export const getDashboardFinance = cache(async () => {
 
   const overview = computeBudgetOverview({
     totalBudget: toNumber(budget?.total_amount),
+    carriedOver: toNumber(budget?.carried_over),
     savingsAllocation: toNumber(budget?.savings_allocation),
     emergencyAllocation: toNumber(budget?.emergency_allocation),
     totalExpenses,
