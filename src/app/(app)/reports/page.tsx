@@ -25,15 +25,8 @@ function Fallback() {
   );
 }
 
-async function ReportsContent({
-  from,
-  to,
-  month,
-}: {
-  from?: string;
-  to?: string;
-  month?: string;
-}) {
+async function ReportsContent({ searchParams }: ReportsPageProps) {
+  const { from, to, month } = await searchParams;
   if (!isSupabaseConfigured()) {
     return (
       <EmptyState
@@ -59,9 +52,7 @@ async function ReportsContent({
   return <ReportsPanel data={data} />;
 }
 
-export default async function ReportsPage({ searchParams }: ReportsPageProps) {
-  const params = await searchParams;
-
+export default function ReportsPage({ searchParams }: ReportsPageProps) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
@@ -69,7 +60,7 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
         description="Weekly and monthly insights with charts — only when you open this page. No pop-ups or redirects."
       />
       <Suspense fallback={<Fallback />}>
-        <ReportsContent from={params.from} to={params.to} month={params.month} />
+        <ReportsContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

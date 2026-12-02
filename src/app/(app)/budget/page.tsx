@@ -41,7 +41,12 @@ function Fallback() {
   );
 }
 
-async function BudgetContent({ month }: { month?: string }) {
+async function BudgetContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
+  const { month } = await searchParams;
   if (!isSupabaseConfigured()) {
     return (
       <EmptyState
@@ -173,12 +178,11 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default async function BudgetPage({
+export default function BudgetPage({
   searchParams,
 }: {
   searchParams: Promise<{ month?: string }>;
 }) {
-  const params = await searchParams;
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
@@ -186,7 +190,7 @@ export default async function BudgetPage({
         description="Set your monthly envelope, optional allocations, and category limits — never forced."
       />
       <Suspense fallback={<Fallback />}>
-        <BudgetContent month={params.month} />
+        <BudgetContent searchParams={searchParams} />
       </Suspense>
     </div>
   );
