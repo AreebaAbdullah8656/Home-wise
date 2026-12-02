@@ -113,7 +113,9 @@ export type Database = {
           id: string;
           user_id: string;
           year_month: string;
+          month_key: string;
           total_amount: number;
+          carried_over: number;
           savings_allocation: number;
           emergency_allocation: number;
           notes: string | null;
@@ -125,6 +127,7 @@ export type Database = {
           user_id: string;
           year_month: string;
           total_amount?: number;
+          carried_over?: number;
           savings_allocation?: number;
           emergency_allocation?: number;
           notes?: string | null;
@@ -136,6 +139,7 @@ export type Database = {
           user_id?: string;
           year_month?: string;
           total_amount?: number;
+          carried_over?: number;
           savings_allocation?: number;
           emergency_allocation?: number;
           notes?: string | null;
@@ -239,6 +243,7 @@ export type Database = {
           name: string;
           amount: number;
           expense_date: string;
+          month_key: string;
           payment_method: string | null;
           notes: string | null;
           source: string;

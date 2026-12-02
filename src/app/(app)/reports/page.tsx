@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Reports" };
 export const instant = false;
 
 type ReportsPageProps = {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; month?: string }>;
 };
 
 function Fallback() {
@@ -25,13 +25,8 @@ function Fallback() {
   );
 }
 
-async function ReportsContent({
-  from,
-  to,
-}: {
-  from?: string;
-  to?: string;
-}) {
+async function ReportsContent({ searchParams }: ReportsPageProps) {
+  const { from, to, month } = await searchParams;
   if (!isSupabaseConfigured()) {
     return (
       <EmptyState
@@ -53,13 +48,11 @@ async function ReportsContent({
     );
   }
 
-  const data = await getReportsData({ from, to });
+  const data = await getReportsData({ from, to, month });
   return <ReportsPanel data={data} />;
 }
 
-export default async function ReportsPage({ searchParams }: ReportsPageProps) {
-  const params = await searchParams;
-
+export default function ReportsPage({ searchParams }: ReportsPageProps) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
@@ -67,7 +60,7 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
         description="Weekly and monthly insights with charts — only when you open this page. No pop-ups or redirects."
       />
       <Suspense fallback={<Fallback />}>
-        <ReportsContent from={params.from} to={params.to} />
+        <ReportsContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

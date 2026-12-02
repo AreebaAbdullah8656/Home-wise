@@ -22,6 +22,7 @@ import {
 } from "@/lib/finance/queries";
 import {
   computeBudgetOverview,
+  monthKeyFrom,
   monthLabel,
   monthStartIso,
   toNumber,
@@ -40,7 +41,12 @@ function Fallback() {
   );
 }
 
-async function BudgetContent() {
+async function BudgetContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
+  const { month } = await searchParams;
   if (!isSupabaseConfigured()) {
     return (
       <EmptyState
@@ -62,7 +68,9 @@ async function BudgetContent() {
     );
   }
 
-  const yearMonth = monthStartIso();
+  const monthKey = monthKeyFrom(month);
+  const yearMonth = `${monthKey}-01`;
+  const isCurrentMonth = monthKey === monthKeyFrom(monthStartIso());
   const [budget, categories, spendMap, totalExpenses, money] = await Promise.all([
     getMonthlyBudget(yearMonth),
     getCategoriesForUser(),
@@ -73,6 +81,7 @@ async function BudgetContent() {
 
   const overview = computeBudgetOverview({
     totalBudget: toNumber(budget?.total_amount),
+    carriedOver: toNumber(budget?.carried_over),
     savingsAllocation: toNumber(budget?.savings_allocation),
     emergencyAllocation: toNumber(budget?.emergency_allocation),
     totalExpenses,
@@ -99,12 +108,33 @@ async function BudgetContent() {
           </CardTitle>
           <CardDescription>
             Change anytime. Savings and emergency amounts are allocations, not
-            spending.
+            spending. Available budget is this month&apos;s amount plus anything
+            carried over.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          <form action="/budget" className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1">
+              <label htmlFor="budget_month" className="text-xs text-muted-foreground">
+                Month
+              </label>
+              <input
+                id="budget_month"
+                name="month"
+                type="month"
+                defaultValue={monthKey}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="h-9 rounded-md bg-primary px-3 text-sm text-primary-foreground"
+            >
+              View month
+            </button>
+          </form>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Metric label="Total budget" value={money.format(overview.totalBudget)} />
+            <Metric label="Available budget" value={money.format(overview.totalBudget)} />
             <Metric
               label="Available to spend"
               value={money.format(overview.spendingBudget)}
@@ -112,7 +142,14 @@ async function BudgetContent() {
             <Metric label="Expenses so far" value={money.format(overview.totalExpenses)} />
             <Metric label="Remaining" value={money.format(overview.remaining)} />
           </div>
-          <BudgetForm yearMonth={yearMonth} budget={budget} />
+          {isCurrentMonth ? (
+            <BudgetForm yearMonth={yearMonth} budget={budget} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              This month is saved as-is. Carryover was applied once when the next
+              month was created.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -141,7 +178,11 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function BudgetPage() {
+export default function BudgetPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
@@ -149,7 +190,7 @@ export default function BudgetPage() {
         description="Set your monthly envelope, optional allocations, and category limits — never forced."
       />
       <Suspense fallback={<Fallback />}>
-        <BudgetContent />
+        <BudgetContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

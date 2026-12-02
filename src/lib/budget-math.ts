@@ -11,6 +11,8 @@
 
 export type BudgetOverviewInput = {
   totalBudget: number;
+  /** Leftover brought forward. Available envelope is amount + carriedOver. */
+  carriedOver?: number;
   savingsAllocation: number;
   emergencyAllocation: number;
   totalExpenses: number;
@@ -39,7 +41,9 @@ export function toNumber(value: unknown): number {
 export function computeBudgetOverview(
   input: BudgetOverviewInput
 ): BudgetOverviewResult {
-  const totalBudget = Math.max(0, toNumber(input.totalBudget));
+  const amount = Math.max(0, toNumber(input.totalBudget));
+  const carriedOver = Math.max(0, toNumber(input.carriedOver));
+  const totalBudget = amount + carriedOver;
   const savingsAllocation = Math.max(0, toNumber(input.savingsAllocation));
   const emergencyAllocation = Math.max(0, toNumber(input.emergencyAllocation));
   const totalExpenses = Math.max(0, toNumber(input.totalExpenses));
@@ -81,6 +85,19 @@ export function categoryProgress(
     nearLimit: percent >= 80 && percent < 100,
     overLimit: percent >= 100,
   };
+}
+
+/** YYYY-MM. Accepts YYYY-MM or YYYY-MM-DD; otherwise the current month. */
+export function monthKeyFrom(value?: string | null): string {
+  const match = value ? /^(\d{4})-(\d{2})/.exec(value) : null;
+  if (!match) return monthStartIso().slice(0, 7);
+  return `${match[1]}-${match[2]}`;
+}
+
+export function previousMonthKey(monthKey: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const d = new Date(year, month - 2, 1);
+  return monthKeyFrom(monthStartIso(d));
 }
 
 /** First calendar day of the month (YYYY-MM-01). */
